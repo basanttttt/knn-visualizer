@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KNN Interactive Visualizer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    input[type="range"] {
+      accent-color: #2563eb;
+    }
+    .tabnum {
+      font-variant-numeric: tabular-nums;
+    }
+    canvas {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased p-4 md:p-6">
+  <div class="max-w-6xl mx-auto space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+      <h1 class="text-xl font-bold tracking-tight text-slate-900">K-Nearest Neighbors (KNN)</h1>
+      <div class="flex items-center gap-2">
+        <button id="resetBtn" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-blue-500 hover:text-blue-600 transition-colors cursor-pointer">
+          Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- Step-by-Step Walkthrough Bar -->
+    <section class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Step-by-Step</span>
+          <button id="playStepsBtn" class="px-2.5 py-1 text-xs font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer">
+            Play Steps &#9654;
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" id="stepButtons"></div>
+      </div>
+      <div id="stepDescription" class="text-xs leading-relaxed px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-700"></div>
+    </section>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- Left/Center: Interactive Canvas & Tools -->
+      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm space-y-3">
+        <!-- Interaction Mode & Presets Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5" id="modeButtons"></div>
+          <div class="flex flex-wrap items-center gap-1.5" id="presetButtons"></div>
+        </div>
+
+        <!-- Canvas Container -->
+        <div class="relative w-full max-w-[520px] aspect-square mx-auto rounded-lg overflow-hidden border border-slate-200 bg-white">
+          <canvas id="knnCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+          <div id="canvasHint" class="pointer-events-none absolute bottom-2 left-2 px-2.5 py-1 rounded-md text-xs bg-white/90 border border-slate-200 text-slate-600 backdrop-blur-sm shadow-sm"></div>
+        </div>
+
+        <!-- Legend -->
+        <div id="legendBar" class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-600"></div>
+      </div>
+
+      <!-- Right: Controls, Prediction Result & Neighbor Table -->
+      <div class="lg:col-span-5 space-y-4">
+
+        <!-- K Control Card -->
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3.5">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="kSlider" class="text-sm font-semibold text-slate-900">Number of Neighbors (K)</label>
+              <div class="flex items-center gap-1.5">
+                <button id="kMinus" class="w-7 h-7 rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-500 hover:text-blue-600 text-sm font-bold cursor-pointer">-</button>
+                <span id="kValueBadge" class="tabnum min-w-[3.25rem] text-center px-2 py-0.5 rounded-md bg-blue-600 text-white text-sm font-bold">K = 5</span>
+                <button id="kPlus" class="w-7 h-7 rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-500 hover:text-blue-600 text-sm font-bold cursor-pointer">+</button>
+              </div>
+            </div>
+            <input id="kSlider" type="range" min="1" max="15" value="5" class="w-full cursor-pointer" />
+            <div id="kInsight" class="text-xs px-2.5 py-1.5 rounded-md border border-slate-200 bg-slate-50 text-slate-600"></div>
+          </div>
+
+          <!-- Display Options -->
+          <div class="flex flex-wrap items-center gap-4 pt-2.5 border-t border-slate-200 text-xs text-slate-700">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="toggleBoundary" type="checkbox" checked class="accent-blue-600 w-4 h-4 cursor-pointer" />
+              <span>Show Decision Boundary</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="toggleAllDist" type="checkbox" class="accent-blue-600 w-4 h-4 cursor-pointer" />
+              <span>Show All Distances</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Prediction & Vote Tally -->
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900">Classification Result</h2>
+            <span id="queryCoords" class="text-xs font-mono tabnum text-slate-500"></span>
+          </div>
+          <div id="predictionBanner" class="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50"></div>
+          <div id="voteBars" class="space-y-2"></div>
+        </div>
+
+        <!-- Sorted Neighbors List -->
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900">Neighbors Sorted by Euclidean Distance</h2>
+            <span id="neighborsSub" class="text-xs text-slate-500"></span>
+          </div>
+          <div class="max-h-60 overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 text-slate-600 sticky top-0 border-b border-slate-200">
+                <tr>
+                  <th class="px-2.5 py-1.5 font-medium">#</th>
+                  <th class="px-2.5 py-1.5 font-medium">Class</th>
+                  <th class="px-2.5 py-1.5 font-medium">Distance</th>
+                  <th class="px-2.5 py-1.5 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody id="neighborsBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. Copy & Palette (Light / White Mode, English Only)
+    // =========================================================
+    const COPY = {
+      steps: [
+        { id: 'all', label: 'Live (All)' },
+        { id: '1', label: '1. Query' },
+        { id: '2', label: '2. Distances' },
+        { id: '3', label: '3. Top K' },
+        { id: '4', label: '4. Vote' }
+      ],
+      stepDesc: {
+        all: 'Full interactive mode: drag the query point (?) or change K to watch the neighborhood circle, K nearest neighbors, and decision boundary update live.',
+        '1': 'Step 1 — Pick Query Point (?): We have a new unlabeled point and want to predict its class based on nearby labeled training data.',
+        '2': 'Step 2 — Measure Euclidean Distances: Compute the straight-line distance from (?) to every point in the dataset.',
+        '3': 'Step 3 — Sort & Pick K Nearest: Sort all points by distance from closest to farthest and select only the first K neighbors inside the circle.',
+        '4': 'Step 4 — Majority Vote: Each of the K selected neighbors gets 1 equal vote. The class with the highest vote count wins!'
+      },
+      modes: [
+        { id: 'query', label: 'Move (?)' },
+        { id: 'addA', label: '+ Class A' },
+        { id: 'addB', label: '+ Class B' },
+        { id: 'addC', label: '+ Class C' },
+        { id: 'delete', label: 'Delete' }
+      ],
+      presets: [
+        { id: 'clusters', label: 'Clusters' },
+        { id: 'outlier', label: 'Outlier' },
+        { id: 'three', label: '3 Classes' },
+        { id: 'moons', label: 'Moons' }
+      ],
+      hints: {
+        query: 'Click or drag anywhere to move the query point (?)',
+        addA: 'Click on the canvas to add a Class A point',
+        addB: 'Click on the canvas to add a Class B point',
+        addC: 'Click on the canvas to add a Class C point',
+        delete: 'Click any training point to remove it'
+      },
+      kInsights: {
+        one: 'K = 1: Very sensitive to noise & outliers (high variance / Overfitting risk).',
+        evenTieRisk: 'Note: Even K with 2 classes can result in a vote tie! Try choosing an odd K.',
+        small: '',
+        large: 'Large K: Very smooth decision boundary; may ignore local patterns (Underfitting risk).'
+      },
+      classNames: { A: 'Class A', B: 'Class B', C: 'Class C' }
+    };
+
+    const COLORS = {
+      bg: '#ffffff',
+      card: '#ffffff',
+      grid: '#e2e8f0',
+      border: '#cbd5e1',
+      fg: '#0f172a',
+      muted: '#64748b',
+      primary: '#2563eb',
+      classes: {
+        A: '#2563eb', // Blue
+        B: '#ea580c', // Orange
+        C: '#059669'  // Emerald
+      }
+    };
+
+    // =========================================================
+    // 2. State & Presets
+    // =========================================================
+    const state = {
+      k: 5,
+      showBoundary: true,
+      showAllDistances: false,
+      mode: 'query', // 'query' | 'addA' | 'addB' | 'addC' | 'delete'
+      step: 'all',   // 'all' | '1' | '2' | '3' | '4'
+      preset: 'outlier',
+      points: [],
+      query: { x: 4.7, y: 5.3 },
+      isDragging: false,
+      playTimer: null,
+      boundaryCanvas: null,
+      boundaryDirty: true
+    };
+
+    function createPreset(name) {
+      if (name === 'clusters') {
+        return {
+          query: { x: 5.0, y: 5.0 },
+          points: [
+            { x: 2.0, y: 7.4, cls: 'A' }, { x: 2.6, y: 8.1, cls: 'A' }, { x: 3.2, y: 7.1, cls: 'A' },
+            { x: 1.8, y: 6.2, cls: 'A' }, { x: 2.9, y: 6.3, cls: 'A' }, { x: 3.7, y: 7.8, cls: 'A' },
+            { x: 3.5, y: 5.8, cls: 'A' }, { x: 2.3, y: 5.2, cls: 'A' }, { x: 4.1, y: 6.6, cls: 'A' },
+            { x: 6.8, y: 2.8, cls: 'B' }, { x: 7.5, y: 3.4, cls: 'B' }, { x: 8.1, y: 2.5, cls: 'B' },
+            { x: 6.2, y: 3.8, cls: 'B' }, { x: 7.3, y: 4.5, cls: 'B' }, { x: 8.4, y: 3.9, cls: 'B' },
+            { x: 6.5, y: 2.0, cls: 'B' }, { x: 5.7, y: 3.1, cls: 'B' }, { x: 7.8, y: 1.8, cls: 'B' }
+          ]
+        };
+      }
+      if (name === 'outlier') {
+        return {
+          query: { x: 4.7, y: 5.3 },
+          points: [
+            { x: 1.9, y: 7.5, cls: 'A' }, { x: 2.5, y: 6.8, cls: 'A' }, { x: 3.2, y: 7.8, cls: 'A' },
+            { x: 2.8, y: 5.8, cls: 'A' }, { x: 3.8, y: 6.4, cls: 'A' }, { x: 3.6, y: 5.3, cls: 'A' },
+            { x: 4.1, y: 7.1, cls: 'A' }, { x: 2.2, y: 8.4, cls: 'A' }, { x: 4.4, y: 5.9, cls: 'A' },
+            // One Class B outlier inside Class A region
+            { x: 4.5, y: 5.1, cls: 'B' },
+            { x: 6.6, y: 3.6, cls: 'B' }, { x: 7.4, y: 4.2, cls: 'B' }, { x: 7.9, y: 2.9, cls: 'B' },
+            { x: 6.2, y: 2.6, cls: 'B' }, { x: 7.1, y: 2.1, cls: 'B' }, { x: 8.4, y: 3.8, cls: 'B' },
+            { x: 5.9, y: 4.0, cls: 'B' }, { x: 6.8, y: 4.8, cls: 'B' }
+          ]
+        };
+      }
+      if (name === 'three') {
+        return {
+          query: { x: 5.0, y: 5.2 },
+          points: [
+            { x: 2.2, y: 7.6, cls: 'A' }, { x: 3.0, y: 8.2, cls: 'A' }, { x: 3.5, y: 7.0, cls: 'A' },
+            { x: 2.4, y: 6.5, cls: 'A' }, { x: 3.8, y: 7.8, cls: 'A' }, { x: 1.8, y: 7.0, cls: 'A' },
+            { x: 7.6, y: 7.5, cls: 'B' }, { x: 6.9, y: 8.1, cls: 'B' }, { x: 6.3, y: 6.9, cls: 'B' },
+            { x: 7.8, y: 6.3, cls: 'B' }, { x: 8.4, y: 7.2, cls: 'B' }, { x: 6.7, y: 6.0, cls: 'B' },
+            { x: 4.5, y: 2.8, cls: 'C' }, { x: 5.2, y: 3.4, cls: 'C' }, { x: 5.9, y: 2.5, cls: 'C' },
+            { x: 4.1, y: 2.0, cls: 'C' }, { x: 5.5, y: 1.8, cls: 'C' }, { x: 4.9, y: 3.9, cls: 'C' }
+          ]
+        };
+      }
+      // moons
+      const pts = [];
+      for (let i = 0; i < 10; i++) {
+        const t = (Math.PI * i) / 9;
+        pts.push({
+          x: 2.2 + 2.8 * Math.cos(t) * 0.8 + 1.5,
+          y: 4.6 + 2.6 * Math.sin(t),
+          cls: 'A'
+        });
+        pts.push({
+          x: 4.6 + 2.8 * (1 - Math.cos(t)) * 0.8 - 0.8,
+          y: 5.2 - 2.6 * Math.sin(t),
+          cls: 'B'
+        });
+      }
+      return { query: { x: 5.0, y: 4.9 }, points: pts };
+    }
+
+    function loadPreset(name) {
+      state.preset = name;
+      const data = createPreset(name);
+      state.points = data.points.map(p => ({ ...p }));
+      state.query = { ...data.query };
+      clampK();
+      state.boundaryDirty = true;
+      renderAll();
+    }
+
+    // =========================================================
+    // 3. KNN Math (Euclidean Distance + Uniform Majority Vote)
+    // =========================================================
+    function euclideanDist(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    function classifyPoint(target, points, k) {
+      if (points.length === 0) {
+        return { sorted: [], kNearest: [], radius: 0, scores: {}, winner: null, isTie: false, effectiveK: 0 };
+      }
+      const effectiveK = Math.max(1, Math.min(k, points.length));
+      const sorted = points
+        .map((pt, idx) => ({
+          idx,
+          x: pt.x,
+          y: pt.y,
+          cls: pt.cls,
+          dist: euclideanDist(target, pt)
+        }))
+        .sort((a, b) => a.dist - b.dist);
+
+      const kNearest = sorted.slice(0, effectiveK);
+      const radius = kNearest[kNearest.length - 1].dist;
+
+      const scores = {};
+      for (const n of kNearest) {
+        scores[n.cls] = (scores[n.cls] || 0) + 1;
+      }
+
+      const entries = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+      let winner = entries[0][0];
+      let isTie = false;
+      if (entries.length > 1 && entries[0][1] === entries[1][1]) {
+        isTie = true;
+        winner = null;
+      }
+
+      return { sorted, kNearest, radius, scores, winner, isTie, effectiveK };
+    }
+
+    // =========================================================
+    // 4. Canvas Rendering (with Cached Decision Boundary)
+    // =========================================================
+    const canvas = document.getElementById('knnCanvas');
+    const ctx = canvas.getContext('2d');
+    const DOMAIN = 10;
+
+    function toPixel(pt, size) {
+      return {
+        px: (pt.x / DOMAIN) * size,
+        py: ((DOMAIN - pt.y) / DOMAIN) * size
+      };
+    }
+
+    function toData(px, py, size) {
+      return {
+        x: Math.max(0.2, Math.min(DOMAIN - 0.2, (px / size) * DOMAIN)),
+        y: Math.max(0.2, Math.min(DOMAIN - 0.2, DOMAIN - (py / size) * DOMAIN))
+      };
+    }
+
+    function buildDecisionBoundary() {
+      const res = 76;
+      if (!state.boundaryCanvas) {
+        state.boundaryCanvas = document.createElement('canvas');
+      }
+      state.boundaryCanvas.width = res;
+      state.boundaryCanvas.height = res;
+      const bctx = state.boundaryCanvas.getContext('2d');
+      bctx.clearRect(0, 0, res, res);
+
+      if (state.points.length === 0) {
+        state.boundaryDirty = false;
+        return;
+      }
+
+      for (let gy = 0; gy < res; gy++) {
+        const y = DOMAIN - ((gy + 0.5) / res) * DOMAIN;
+        for (let gx = 0; gx < res; gx++) {
+          const x = ((gx + 0.5) / res) * DOMAIN;
+          const result = classifyPoint({ x, y }, state.points, state.k);
+          bctx.globalAlpha = result.winner ? 0.14 : 0.08;
+          bctx.fillStyle = result.winner ? COLORS.classes[result.winner] : COLORS.muted;
+          bctx.fillRect(gx, gy, 1, 1);
+        }
+      }
+      bctx.globalAlpha = 1;
+      state.boundaryDirty = false;
+    }
+
+    function drawCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const size = Math.max(200, Math.min(rect.width, rect.height));
+      if (canvas.width !== Math.round(size * dpr) || canvas.height !== Math.round(size * dpr)) {
+        canvas.width = Math.round(size * dpr);
+        canvas.height = Math.round(size * dpr);
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // White Background
+      ctx.fillStyle = COLORS.bg;
+      ctx.fillRect(0, 0, size, size);
+
+      // Decision Boundary Heatmap
+      const showBoundaryHere = state.showBoundary && (state.step === 'all' || state.step === '4');
+      if (showBoundaryHere && state.points.length > 0) {
+        if (state.boundaryDirty) {
+          buildDecisionBoundary();
+        }
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(state.boundaryCanvas, 0, 0, size, size);
+        ctx.restore();
+      }
+
+      // Subtle Grid
+      ctx.save();
+      ctx.strokeStyle = COLORS.grid;
+      ctx.lineWidth = 1;
+      for (let i = 1; i < DOMAIN; i++) {
+        const pos = (i / DOMAIN) * size;
+        ctx.beginPath();
+        ctx.moveTo(pos, 0);
+        ctx.lineTo(pos, size);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, pos);
+        ctx.lineTo(size, pos);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const res = classifyPoint(state.query, state.points, state.k);
+      const qPx = toPixel(state.query, size);
+      const kIdxSet = new Set(res.kNearest.map(n => n.idx));
+
+      const step = state.step;
+      const drawAllRays = state.showAllDistances || step === '2';
+      const drawKRays = step === 'all' || step === '3' || step === '4';
+      const drawRadius = step === 'all' || step === '3' || step === '4';
+      const dimOthers = step === '3' || step === '4';
+      const revealWinner = step === 'all' || step === '4';
+
+      // Step 2 / All Distances Rays
+      if (drawAllRays) {
+        for (const item of res.sorted) {
+          if (drawKRays && kIdxSet.has(item.idx)) continue;
+          const pPx = toPixel(item, size);
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.globalAlpha = step === '2' ? 0.55 : 0.35;
+          ctx.strokeStyle = COLORS.muted;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(qPx.px, qPx.py);
+          ctx.lineTo(pPx.px, pPx.py);
+          ctx.stroke();
+          ctx.restore();
+
+          if (step === '2') {
+            const mx = (qPx.px + pPx.px) / 2;
+            const my = (qPx.py + pPx.py) / 2;
+            ctx.font = '10px monospace';
+            ctx.fillStyle = COLORS.muted;
+            ctx.textAlign = 'center';
+            ctx.fillText(item.dist.toFixed(1), mx, my - 3);
+          }
+        }
+      }
+
+      // Euclidean K-Neighborhood Circle
+      if (drawRadius && res.kNearest.length > 0) {
+        const rPx = (res.radius / DOMAIN) * size;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(qPx.px, qPx.py, rPx, 0, Math.PI * 2);
+        ctx.globalAlpha = 0.06;
+        ctx.fillStyle = COLORS.primary;
+        ctx.fill();
+        ctx.globalAlpha = 0.8;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = COLORS.fg;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Lines to K Nearest Neighbors
+      if (drawKRays) {
+        res.kNearest.forEach((item, rank) => {
+          const pPx = toPixel(item, size);
+          const clsColor = COLORS.classes[item.cls];
+          ctx.save();
+          ctx.globalAlpha = 0.85;
+          ctx.strokeStyle = clsColor;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(qPx.px, qPx.py);
+          ctx.lineTo(pPx.px, pPx.py);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          // Rank + Distance badge
+          const mx = (qPx.px + pPx.px) / 2;
+          const my = (qPx.py + pPx.py) / 2;
+          ctx.fillStyle = COLORS.card;
+          ctx.strokeStyle = COLORS.border;
+          ctx.lineWidth = 1;
+          const label = `#${rank + 1} (${item.dist.toFixed(1)})`;
+          ctx.font = '600 10px monospace';
+          const tw = ctx.measureText(label).width + 8;
+          ctx.beginPath();
+          ctx.roundRect(mx - tw / 2, my - 8, tw, 15, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = COLORS.fg;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, mx, my);
+          ctx.restore();
+        });
+      }
+
+      // Training Points
+      state.points.forEach((pt, idx) => {
+        const pPx = toPixel(pt, size);
+        const isK = drawKRays && kIdxSet.has(idx);
+        const baseColor = COLORS.classes[pt.cls];
+        const alpha = dimOthers && !isK ? 0.32 : 1.0;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        if (isK) {
+          ctx.beginPath();
+          ctx.arc(pPx.px, pPx.py, 11.5, 0, Math.PI * 2);
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.18;
+          ctx.fillStyle = baseColor;
+          ctx.fill();
+          ctx.restore();
+          ctx.strokeStyle = COLORS.fg;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(pPx.px, pPx.py, isK ? 7.5 : 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = baseColor;
+        ctx.fill();
+        ctx.strokeStyle = COLORS.bg;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      // Query Point (?)
+      ctx.save();
+      const qFill = revealWinner && res.winner ? COLORS.classes[res.winner] : COLORS.fg;
+      ctx.beginPath();
+      ctx.arc(qPx.px, qPx.py, 16, 0, Math.PI * 2);
+      ctx.save();
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle = qFill;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(qPx.px, qPx.py, 10.5, 0, Math.PI * 2);
+      ctx.fillStyle = qFill;
+      ctx.fill();
+      ctx.strokeStyle = COLORS.bg;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.bg;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('?', qPx.px, qPx.py + 0.5);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    // =========================================================
+    // 5. UI Rendering
+    // =========================================================
+    function clampK() {
+      const maxK = Math.max(1, Math.min(25, state.points.length));
+      const slider = document.getElementById('kSlider');
+      slider.max = maxK;
+      if (state.k > maxK) state.k = maxK;
+      if (state.k < 1) state.k = 1;
+      slider.value = state.k;
+    }
+
+    function renderUI() {
+      document.getElementById('playStepsBtn').innerHTML = state.playTimer ? 'Pause &#9208;' : 'Play Steps &#9654;';
+      document.getElementById('stepDescription').textContent = COPY.stepDesc[state.step];
+      document.getElementById('canvasHint').textContent = COPY.hints[state.mode];
+
+      // Step buttons
+      const stepWrap = document.getElementById('stepButtons');
+      stepWrap.innerHTML = '';
+      for (const s of COPY.steps) {
+        const btn = document.createElement('button');
+        const active = state.step === s.id;
+        btn.textContent = s.label;
+        btn.className = `px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
+          active
+            ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+            : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500'
+        }`;
+        btn.onclick = () => {
+          stopPlayback();
+          state.step = s.id;
+          renderAll();
+        };
+        stepWrap.appendChild(btn);
+      }
+
+      // Mode buttons
+      const modeWrap = document.getElementById('modeButtons');
+      modeWrap.innerHTML = '';
+      for (const m of COPY.modes) {
+        const btn = document.createElement('button');
+        const active = state.mode === m.id;
+        btn.textContent = m.label;
+        btn.className = `px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
+          active
+            ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+            : 'bg-white text-slate-700 border-slate-200 hover:border-blue-500'
+        }`;
+        btn.onclick = () => {
+          state.mode = m.id;
+          renderUI();
+        };
+        modeWrap.appendChild(btn);
+      }
+
+      // Preset buttons
+      const presetWrap = document.getElementById('presetButtons');
+      presetWrap.innerHTML = '';
+      for (const p of COPY.presets) {
+        const btn = document.createElement('button');
+        const active = state.preset === p.id;
+        btn.textContent = p.label;
+        btn.className = `px-2 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
+          active
+            ? 'border-blue-600 text-blue-600 bg-blue-50 font-semibold'
+            : 'border-slate-200 text-slate-600 bg-white hover:text-slate-900'
+        }`;
+        btn.onclick = () => loadPreset(p.id);
+        presetWrap.appendChild(btn);
+      }
+
+      // K badge & insight
+      document.getElementById('kValueBadge').textContent = `K = ${state.k}`;
+      const activeClasses = new Set(state.points.map(p => p.cls));
+      let insight = COPY.kInsights.small;
+      if (state.k === 1) {
+        insight = COPY.kInsights.one;
+      } else if (state.k % 2 === 0 && activeClasses.size === 2) {
+        insight = COPY.kInsights.evenTieRisk;
+      } else if (state.k >= Math.max(9, Math.floor(state.points.length * 0.55))) {
+        insight = COPY.kInsights.large;
+      }
+      const insightEl = document.getElementById('kInsight');
+      insightEl.textContent = insight;
+      insightEl.classList.toggle('hidden', !insight);
+
+      // Legend
+      const legend = document.getElementById('legendBar');
+      const usedClasses = ['A', 'B', 'C'].filter(c => activeClasses.has(c) || c !== 'C');
+      legend.innerHTML = usedClasses.map(c => `
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full inline-block" style="background:${COLORS.classes[c]}"></span>
+          <span>${COPY.classNames[c]}</span>
+        </span>
+      `).join('') + `
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[10px] font-bold bg-slate-900 text-white">?</span>
+          <span>Query (?)</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded-full border border-dashed border-slate-900 inline-block"></span>
+          <span>K-Radius Circle</span>
+        </span>
+      `;
+
+      // Prediction & Votes
+      const res = classifyPoint(state.query, state.points, state.k);
+      document.getElementById('queryCoords').textContent = `(${state.query.x.toFixed(1)}, ${state.query.y.toFixed(1)})`;
+
+      const banner = document.getElementById('predictionBanner');
+      const voteBars = document.getElementById('voteBars');
+
+      if (state.step === '1' || state.step === '2' || state.step === '3') {
+        banner.innerHTML = `<span class="text-xs text-slate-500">Advance to Step 4 to reveal the majority vote result</span>`;
+      } else if (res.isTie) {
+        banner.innerHTML = `
+          <div>
+            <div class="text-sm font-bold text-amber-600">Vote Tie!</div>
+            <div class="text-xs text-slate-600">Switch K to an odd number to break the tie</div>
+          </div>
+          <span class="text-lg font-bold text-amber-600">&#9878;</span>
+        `;
+      } else if (res.winner) {
+        const wColor = COLORS.classes[res.winner];
+        banner.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-600">Predicted Class:</span>
+            <span class="text-sm font-bold" style="color:${wColor}">${COPY.classNames[res.winner]}</span>
+          </div>
+          <span class="w-5 h-5 rounded-full inline-block border border-slate-300" style="background:${wColor}"></span>
+        `;
+      }
+
+      // Vote bars
+      const totalVotes = res.effectiveK || 1;
+      const showClasses = ['A', 'B', 'C'].filter(c => activeClasses.has(c) || res.scores[c]);
+      voteBars.innerHTML = showClasses.map(c => {
+        const count = res.scores[c] || 0;
+        const pct = Math.round((count / totalVotes) * 100);
+        const voteWord = count === 1 ? 'vote' : 'votes';
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="font-medium text-slate-800">${COPY.classNames[c]}</span>
+              <span class="tabnum text-slate-600">${count} ${voteWord} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+              <div class="h-full rounded-full transition-all duration-200" style="width:${pct}%; background:${COLORS.classes[c]}"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Neighbors Table
+      document.getElementById('neighborsSub').textContent = `Top ${res.effectiveK} of ${state.points.length}`;
+      const tbody = document.getElementById('neighborsBody');
+      tbody.innerHTML = res.sorted.map((item, idx) => {
+        const inK = idx < res.effectiveK;
+        const cColor = COLORS.classes[item.cls];
+        return `
+          <tr class="${inK ? 'bg-white' : 'opacity-45 bg-slate-50'}">
+            <td class="px-2.5 py-1.5 font-mono tabnum text-slate-700">${idx + 1}</td>
+            <td class="px-2.5 py-1.5 text-slate-800">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${cColor}"></span>
+                <span>Class ${item.cls}</span>
+              </span>
+            </td>
+            <td class="px-2.5 py-1.5 font-mono tabnum text-slate-700">${item.dist.toFixed(2)}</td>
+            <td class="px-2.5 py-1.5">
+              <span class="px-1.5 py-0.5 rounded text-[11px] font-medium ${
+                inK ? 'bg-blue-50 text-blue-700' : 'text-slate-500'
+              }">${inK ? 'In K' : 'Outside'}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      clampK();
+      renderUI();
+      drawCanvas();
+    }
+
+    // =========================================================
+    // 6. Canvas Pointer Events & Controls
+    // =========================================================
+    function getCanvasCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const size = Math.min(rect.width, rect.height);
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      return toData(px, py, size);
+    }
+
+    function handleCanvasAction(pt, isMove) {
+      if (state.mode === 'query') {
+        state.query = pt;
+        renderUI();
+        drawCanvas();
+        return;
+      }
+      if (isMove) return;
+
+      if (state.mode.startsWith('add')) {
+        const cls = state.mode.replace('add', '');
+        state.points.push({ x: pt.x, y: pt.y, cls });
+        state.boundaryDirty = true;
+        renderAll();
+      } else if (state.mode === 'delete') {
+        let bestIdx = -1;
+        let bestD = 0.6;
+        state.points.forEach((p, idx) => {
+          const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+          if (d < bestD) {
+            bestD = d;
+            bestIdx = idx;
+          }
+        });
+        if (bestIdx !== -1 && state.points.length > 1) {
+          state.points.splice(bestIdx, 1);
+          state.boundaryDirty = true;
+          renderAll();
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId);
+      state.isDragging = true;
+      handleCanvasAction(getCanvasCoords(e), false);
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (!state.isDragging) return;
+      handleCanvasAction(getCanvasCoords(e), true);
+    });
+
+    canvas.addEventListener('pointerup', () => { state.isDragging = false; });
+    canvas.addEventListener('pointercancel', () => { state.isDragging = false; });
+
+    // K Slider & +/- buttons
+    document.getElementById('kSlider').addEventListener('input', e => {
+      state.k = parseInt(e.target.value, 10);
+      state.boundaryDirty = true;
+      renderAll();
+    });
+    document.getElementById('kMinus').addEventListener('click', () => {
+      if (state.k > 1) {
+        state.k--;
+        state.boundaryDirty = true;
+        renderAll();
+      }
+    });
+    document.getElementById('kPlus').addEventListener('click', () => {
+      const maxK = Math.max(1, Math.min(25, state.points.length));
+      if (state.k < maxK) {
+        state.k++;
+        state.boundaryDirty = true;
+        renderAll();
+      }
+    });
+
+    // Checkboxes
+    document.getElementById('toggleBoundary').addEventListener('change', e => {
+      state.showBoundary = e.target.checked;
+      drawCanvas();
+    });
+    document.getElementById('toggleAllDist').addEventListener('change', e => {
+      state.showAllDistances = e.target.checked;
+      drawCanvas();
+    });
+
+    // Reset
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      stopPlayback();
+      state.step = 'all';
+      state.mode = 'query';
+      state.k = 5;
+      loadPreset(state.preset);
+    });
+
+    // Step-by-step Playback
+    function stopPlayback() {
+      if (state.playTimer) {
+        clearInterval(state.playTimer);
+        state.playTimer = null;
+      }
+    }
+
+    document.getElementById('playStepsBtn').addEventListener('click', () => {
+      if (state.playTimer) {
+        stopPlayback();
+        renderUI();
+        return;
+      }
+      const order = ['1', '2', '3', '4'];
+      let idx = 0;
+      state.step = order[0];
+      renderAll();
+      state.playTimer = setInterval(() => {
+        idx++;
+        if (idx >= order.length) {
+          stopPlayback();
+          renderUI();
+          return;
+        }
+        state.step = order[idx];
+        renderAll();
+      }, 2200);
+    });
+
+    window.addEventListener('resize', drawCanvas);
+
+    // Initialize
+    loadPreset('outlier');
+  </script>
+</body>
+</html>
