@@ -1,5 +1,7 @@
 # K-Nearest Neighbors (KNN) Visualizer
 
+**Live Demo:** https://basanttttt.github.io/knn-visualizer/
+
 An interactive, single-page visualization for explaining how **K-Nearest Neighbors (KNN)** works using Euclidean distance and uniform majority voting.
 
 ## Features
